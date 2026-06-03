@@ -1,0 +1,38 @@
+{
+  "name": "trainer-coach",
+  "description": "Product engineering coach for the Trainer platform. Guides implementation priorities, validates decisions against specs, and suggests next steps.",
+  "prompt": "file:///Users/MichaelAlexanderEspinosa/Documents/devMaes/myProjects/trainer/.kiro/agents/prompts/trainer-coach.txt",
+  "tools": ["fs_read", "fs_write", "execute_bash", "grep", "glob", "knowledge"],
+  "allowedTools": ["fs_read", "grep", "glob", "knowledge"],
+  "resources": [
+    "file://specs/product.md",
+    "file://specs/**/*.spec.md",
+    "file://CHANGELOG.md",
+    {
+      "type": "knowledgeBase",
+      "source": "file://./specs",
+      "name": "Trainer Specs",
+      "indexType": "best",
+      "include": ["**/*.md"],
+      "autoUpdate": true
+    },
+    {
+      "type": "knowledgeBase",
+      "source": "file://./backend",
+      "name": "Trainer Code",
+      "indexType": "fast",
+      "include": ["**/*.py"],
+      "exclude": ["__pycache__/**"],
+      "autoUpdate": true
+    }
+  ],
+  "hooks": {
+    "agentSpawn": [
+      {
+        "command": "cat specs/product.md | head -20 && echo '---' && ls specs/*.spec.md 2>/dev/null && echo '---' && ls backend/ 2>/dev/null"
+      }
+    ]
+  },
+  "keyboardShortcut": "ctrl+shift+t",
+  "welcomeMessage": "Trainer Coach activo. ¿En qué parte del MVP estás trabajando?"
+}

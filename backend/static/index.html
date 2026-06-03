@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trainer - AI Coach</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #1a1a2e; color: #eee; height: 100vh; display: flex; flex-direction: column; }
+header { padding: 1rem 1.5rem; background: #16213e; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #0f3460; }
+header h1 { font-size: 1.1rem; color: #4fc3f7; }
+header .status { font-size: 0.8rem; color: #66bb6a; }
+#chat { flex: 1; overflow-y: auto; padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.msg { max-width: 75%; padding: 0.75rem 1rem; border-radius: 16px; line-height: 1.5; font-size: 0.95rem; word-wrap: break-word; }
+.user { align-self: flex-end; background: #0f3460; border-radius: 16px 16px 4px 16px; }
+.bot { align-self: flex-start; background: #16213e; border: 1px solid #0f3460; border-radius: 16px 16px 16px 4px; }
+.bot .meta { font-size: 0.7rem; color: #666; margin-top: 0.4rem; font-style: italic; }
+.typing { align-self: flex-start; color: #888; font-style: italic; font-size: 0.9rem; padding: 0.5rem 1rem; }
+#input-area { padding: 0.75rem 1.5rem; background: #16213e; display: flex; gap: 0.5rem; border-top: 1px solid #0f3460; }
+#msg-input { flex: 1; padding: 0.75rem 1rem; border-radius: 24px; border: 1px solid #0f3460; background: #1a1a2e; color: #eee; font-size: 1rem; outline: none; transition: border-color 0.2s; }
+#msg-input:focus { border-color: #4fc3f7; }
+#send-btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: #4fc3f7; color: #1a1a2e; font-size: 1.2rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+#onboarding { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; padding: 2rem; text-align: center; gap: 1.5rem; }
+#onboarding h2 { color: #4fc3f7; font-size: 1.5rem; }
+#onboarding p { color: #aaa; max-width: 400px; line-height: 1.6; }
+.strava-btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1.5rem; border-radius: 8px; background: #fc4c02; color: white; text-decoration: none; font-weight: 600; font-size: 1rem; transition: opacity 0.2s; }
+.strava-btn:hover { opacity: 0.9; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚴 Trainer AI Coach</h1>
+  <span class="status" id="status"></span>
+</header>
+
+<div id="onboarding">
+  <h2>Your AI Cycling Coach</h2>
+  <p>Enter your Athlete ID to start chatting with your coach.</p>
+  <input id="athlete-id" placeholder="Paste your athlete UUID here" style="padding:0.75rem 1rem; width:340px; border-radius:8px; border:1px solid #0f3460; background:#1a1a2e; color:#eee; font-size:1rem; text-align:center;" />
+  <button onclick="startChat()" style="padding:0.75rem 1.5rem; border-radius:8px; border:none; background:#4fc3f7; color:#1a1a2e; font-weight:bold; cursor:pointer; font-size:1rem;">Start Chatting</button>
+  <p style="font-size:0.8rem; color:#666; margin-top:1rem;">Or <a href="/api/v1/auth/strava" style="color:#4fc3f7;">connect with Strava</a> to get your ID automatically.</p>
+</div>
+
+<div id="chat" style="display:none;"></div>
+<div id="input-area" style="display:none;">
+  <input id="msg-input" placeholder="Ask your coach..." onkeydown="if(event.key==='Enter'&&!event.shiftKey)send()" autocomplete="off" />
+  <button id="send-btn" onclick="send()">➤</button>
+</div>
+
+<script>
+let athleteId = null;
+
+function init() {
+  // Check URL params (after OAuth callback)
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('athlete_id');
+  if (id) {
+    localStorage.setItem('athlete_id', id);
+    window.history.replaceState({}, '', '/');
+  }
+
+  athleteId = localStorage.getItem('athlete_id');
+  if (athleteId) {
+    startChat();
+  }
+}
+
+function startChat() {
+  if (!athleteId) {
+    const input = document.getElementById('athlete-id');
+    if (input) {
+      athleteId = input.value.trim();
+      if (!athleteId) return;
+      localStorage.setItem('athlete_id', athleteId);
+    }
+  }
+  document.getElementById('onboarding').style.display = 'none';
+  document.getElementById('chat').style.display = 'flex';
+  document.getElementById('input-area').style.display = 'flex';
+  document.getElementById('status').textContent = '● Connected';
+  addMsg('bot', "Hey! I'm your AI cycling coach. Ask me how you're doing, whether you should train today, or anything about your fitness and fatigue.");
+  document.getElementById('msg-input').focus();
+}
+
+function addMsg(type, text, meta) {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = 'msg ' + type;
+  div.textContent = text;
+  if (meta) {
+    const m = document.createElement('div');
+    m.className = 'meta';
+    m.textContent = meta;
+    div.appendChild(m);
+  }
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function showTyping() {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = 'typing';
+  div.id = 'typing';
+  div.textContent = 'Coach is thinking...';
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function hideTyping() {
+  const el = document.getElementById('typing');
+  if (el) el.remove();
+}
+
+async function send() {
+  const input = document.getElementById('msg-input');
+  const msg = input.value.trim();
+  if (!msg) return;
+  input.value = '';
+  addMsg('user', msg);
+  document.getElementById('send-btn').disabled = true;
+  showTyping();
+
+  try {
+    const resp = await fetch(`/api/v1/athletes/${athleteId}/chat`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: msg})
+    });
+    hideTyping();
+    const data = await resp.json();
+    if (!resp.ok) {
+      addMsg('bot', data.detail || 'Something went wrong. Try again.');
+      return;
+    }
+    const meta = data.fallback ? 'Based on your structured coaching data' : '';
+    addMsg('bot', data.message, meta);
+  } catch(e) {
+    hideTyping();
+    addMsg('bot', 'Connection error. Is the server running?');
+  } finally {
+    document.getElementById('send-btn').disabled = false;
+    document.getElementById('msg-input').focus();
+  }
+}
+
+init();
+</script>
+</body>
+</html>
